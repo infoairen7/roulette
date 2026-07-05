@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>まわせ！配信ルーレット | 音と演出で盛り上がるブラウザルーレット</title>
+<meta name="description" content="VTuber・配信者向け。効果音も演出もブラウザだけで完結する、OBSに載せやすい無料ルーレットツール。">
+<style>
+/* ============================================================
+   まわせ！配信ルーレット
+   - 外部素材ゼロ / 1ファイル完結 / GitHub Pagesにそのまま置けます
+   - テーマは body[data-theme] のCSS変数で切り替え
+   ============================================================ */
+
+/* ---------- 基本トークン ---------- */
+:root{
+  --radius: 16px;
+  --font: "Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+html,body{ height:100%; }
+body{
+  font-family: var(--font);
+  color: var(--text);
+  background:
+    radial-gradient(1100px 700px at 72% -12%, var(--glow), transparent 70%),
+    linear-gradient(160deg, var(--bg-a), var(--bg-b));
+  background-attachment: fixed;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button{ font-family: inherit; cursor: pointer; }
+input, select{ font-family: inherit; }
+:focus-visible{ outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------- テーマ定義（背景 / パネル / アクセント / 光） ---------- */
+body[data-theme="fire"]{
+  --bg-a:#2a0b06; --bg-b:#521605; --glow:rgba(255,110,40,.28);
+  --panel:rgba(46,16,8,.82); --line:rgba(255,150,70,.28);
+  --text:#fff1e6; --sub:#f0b28f;
+  --accent:#ff6a2b; --accent2:#ffc02e; --ink:#fff;
+  --accent-soft:rgba(255,106,43,.45);
+}
+body[data-theme="water"]{
+  --bg-a:#03182e; --bg-b:#07406e; --glow:rgba(60,190,255,.25);
+  --panel:rgba(6,26,46,.82); --line:rgba(90,190,255,.28);
+  --text:#e8f6ff; --sub:#9fd0ee;
+  --accent:#35c4ff; --accent2:#4d7bff; --ink:#03253d;
+  --accent-soft:rgba(53,196,255,.45);
+}
+body[data-theme="thunder"]{
+  --bg-a:#14102e; --bg-b:#2b1e59; --glow:rgba(255,233,77,.20);
+  --panel:rgba(21,16,46,.85); --line:rgba(255,233,77,.28);
+  --text:#fbf7ff; --sub:#c9bfe8;
+  --accent:#ffe94d; --accent2:#8a5cff; --ink:#2b230a;
+  --accent-soft:rgba(255,233,77,.40);
+}
+body[data-theme="space"]{
+  --bg-a:#050514; --bg-b:#1a1240; --glow:rgba(140,110,255,.28);
+  --panel:rgba(13,10,34,.85); --line:rgba(150,120,255,.28);
+  --text:#eeeeff; --sub:#a9a0d8;
+  --accent:#9a7bff; --accent2:#3ec9ff; --ink:#fff;
+  --accent-soft:rgba(154,123,255,.45);
+}
+body[data-theme="pop"]{
+  --bg-a:#fff6ee; --bg-b:#ffdfeb; --glow:rgba(255,150,190,.35);
+  --panel:rgba(255,255,255,.88); --line:rgba(255,111,158,.35);
+  --text:#503246; --sub:#a0708a;
+  --accent:#ff6f9e; --accent2:#ffb84d; --ink:#fff;
+  --accent-soft:rgba(255,111,158,.45);
+}
+body[data-theme="wafu"]{
+  --bg-a:#1c2030; --bg-b:#2e3350; --glow:rgba(237,184,192,.22);
+  --panel:rgba(30,34,52,.86); --line:rgba(237,184,192,.30);
+  --text:#f5efe6; --sub:#d8c8b8;
+  --accent:#e0566b; --accent2:#d9a441; --ink:#fff;
+  --accent-soft:rgba(224,86,107,.45);
+}
+body[data-theme="cyber"]{
+  --bg-a:#04070d; --bg-b:#0a1826; --glow:rgba(0,255,208,.18);
+  --panel:rgba(6,13,21,.86); --line:rgba(0,255,208,.30);
+  --text:#d8fff5; --sub:#7fd8c8;
+  --accent:#00ffd0; --accent2:#ff2ea6; --ink:#032a22;
+  --accent-soft:rgba(0,255,208,.40);
+}
+
+/* ---------- 背景/前面エフェクト用キャンバス ---------- */
+#fxBg{ position:fixed; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+#fxFront{ position:fixed; inset:0; width:100%; height:100%; z-index:60; pointer-events:none; }
+#flash{
+  position:fixed; inset:0; background:#fff; opacity:0; z-index:55;
+  pointer-events:none; transition:opacity .5s ease-out;
+}
+
+/* ---------- 全体レイアウト ---------- */
+#app{ position:relative; z-index:1; min-height:100vh; display:flex; flex-direction:column; }
+.app-header{
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  padding:14px 20px;
+}
+.app-title{
+  font-size:clamp(1.15rem, 2.6vw, 1.6rem); font-weight:900; letter-spacing:.04em;
+  text-shadow:0 0 18px var(--accent-soft);
+}
+.app-title small{ font-size:.65em; font-weight:700; color:var(--sub); margin-left:8px; letter-spacing:.12em; }
+.header-btns{ margin-left:auto; display:flex; gap:8px; }
+
+.layout{
+  flex:1; width:100%; max-width:1280px; margin:0 auto;
+  display:grid; grid-template-columns:minmax(0,1fr) 372px; gap:20px;
+  padding:8px 20px 28px; align-items:start;
+}
+@media (max-width:940px){
+  .layout{ grid-template-columns:1fr; }
+}
+
+/* ---------- ホイールエリア ---------- */
+.wheel-area{
+  position:relative; display:flex; flex-direction:column; align-items:center; gap:14px;
+  padding-top:8px;
+}
+.wheel-wrap{
+  position:relative; width:min(78vmin, 560px); aspect-ratio:1/1;
+}
+#wheel{ width:100%; height:100%; display:block;
+  filter:drop-shadow(0 0 26px var(--accent-soft)) drop-shadow(0 8px 18px rgba(0,0,0,.35));
+}
+.pointer{
+  position:absolute; top:-8px; left:50%; transform:translateX(-50%);
+  width:0; height:0; z-index:5;
+  border-left:17px solid transparent; border-right:17px solid transparent;
+  border-top:30px solid var(--accent2);
+  filter:drop-shadow(0 0 6px var(--accent-soft)) drop-shadow(0 2px 3px rgba(0,0,0,.5));
+}
+/* 中央スタートボタン：この画面の主役 */
+#spinBtn{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:29%; aspect-ratio:1/1; border-radius:50%;
+  border:0; z-index:4;
+  background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.55), transparent 46%),
+             linear-gradient(160deg, var(--accent), var(--accent2));
+  color:var(--ink); font-weight:900; letter-spacing:.08em;
+  font-size:clamp(1rem, 4.2vmin, 1.7rem);
+  box-shadow:0 6px 0 rgba(0,0,0,.30), 0 0 28px var(--accent-soft), inset 0 -6px 12px rgba(0,0,0,.18);
+  transition:transform .08s ease, box-shadow .08s ease, filter .2s;
+  text-shadow:0 1px 3px rgba(0,0,0,.25);
+}
+#spinBtn:hover{ filter:brightness(1.08); }
+#spinBtn:active{ transform:translate(-50%,-50%) scale(.93); box-shadow:0 2px 0 rgba(0,0,0,.30), 0 0 20px var(--accent-soft); }
+#spinBtn:disabled{ filter:grayscale(.35) brightness(.85); cursor:default; }
+#spinBtn .sub{ display:block; font-size:.5em; font-weight:700; letter-spacing:.2em; opacity:.85; }
+
+.wheel-hint{ color:var(--sub); font-size:.85rem; text-align:center; }
+
+/* ---------- 共通ボタン ---------- */
+.btn{
+  border:0; border-radius:14px; font-weight:800; letter-spacing:.03em;
+  padding:10px 16px; font-size:.95rem;
+  background:linear-gradient(160deg, var(--accent), var(--accent2));
+  color:var(--ink);
+  box-shadow:0 4px 0 rgba(0,0,0,.28);
+  transition:transform .07s ease, box-shadow .07s ease, filter .15s;
+}
+.btn:hover{ filter:brightness(1.07); }
+.btn:active{ transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,.28); }
+.btn.ghost{
+  background:var(--panel); color:var(--text);
+  border:1px solid var(--line); box-shadow:0 3px 0 rgba(0,0,0,.20);
+}
+.btn.small{ padding:6px 12px; font-size:.82rem; border-radius:10px; }
+.btn[aria-pressed="true"]{ outline:2px solid var(--accent); outline-offset:1px; }
+
+/* ---------- 設定パネル ---------- */
+.panel{
+  display:flex; flex-direction:column; gap:12px;
+  background:var(--panel); border:1px solid var(--line);
+  border-radius:var(--radius); padding:14px;
+  backdrop-filter:blur(10px);
+  box-shadow:0 10px 30px rgba(0,0,0,.25);
+}
+.panel details{
+  border:1px solid var(--line); border-radius:12px; overflow:hidden;
+  background:rgba(0,0,0,.06);
+}
+body[data-theme="pop"] .panel details{ background:rgba(255,255,255,.4); }
+.panel summary{
+  list-style:none; cursor:pointer; user-select:none;
+  padding:10px 12px; font-weight:900; font-size:.95rem;
+  display:flex; align-items:center; gap:8px;
+}
+.panel summary::-webkit-details-marker{ display:none; }
+.panel summary::after{ content:"▾"; margin-left:auto; color:var(--sub); transition:transform .2s; }
+.panel details:not([open]) summary::after{ transform:rotate(-90deg); }
+.sec-body{ padding:4px 12px 12px; display:flex; flex-direction:column; gap:10px; }
+
+/* 項目リスト */
+.item-add{ display:flex; gap:8px; }
+.item-add input{
+  flex:1; min-width:0; padding:10px 12px; border-radius:10px;
+  border:1px solid var(--line); background:rgba(0,0,0,.18); color:var(--text);
+  font-size:.95rem;
+}
+body[data-theme="pop"] .item-add input,
+body[data-theme="pop"] #itemList input{ background:rgba(255,255,255,.75); }
+.item-count{ font-size:.8rem; color:var(--sub); text-align:right; }
+#itemList{ list-style:none; display:flex; flex-direction:column; gap:6px; max-height:300px; overflow-y:auto; padding-right:2px; }
+#itemList li{ display:flex; gap:6px; align-items:center; }
+#itemList li.excluded input{ opacity:.4; text-decoration:line-through; }
+#itemList input{
+  flex:1; min-width:0; padding:8px 10px; border-radius:9px;
+  border:1px solid var(--line); background:rgba(0,0,0,.18); color:var(--text); font-size:.9rem;
+}
+.icon-btn{
+  border:1px solid var(--line); background:rgba(0,0,0,.15); color:var(--text);
+  border-radius:9px; padding:7px 9px; font-size:.78rem; font-weight:800; white-space:nowrap;
+}
+.icon-btn:hover{ filter:brightness(1.2); }
+.icon-btn.danger:hover{ color:#fff; background:#c0392b; border-color:#c0392b; }
+
+/* テーマ選択グリッド */
+.theme-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+@media (max-width:380px){ .theme-grid{ grid-template-columns:repeat(3,1fr); } }
+.theme-grid button{
+  border:1px solid var(--line); border-radius:12px; padding:8px 4px;
+  background:rgba(0,0,0,.15); color:var(--text);
+  display:flex; flex-direction:column; align-items:center; gap:3px;
+  font-size:.72rem; font-weight:800; transition:transform .1s;
+}
+.theme-grid button:hover{ transform:translateY(-2px); }
+.theme-grid button .emo{ font-size:1.35rem; }
+.theme-grid button.active{
+  outline:2px solid var(--accent); outline-offset:1px;
+  background:rgba(0,0,0,.28); box-shadow:0 0 14px var(--accent-soft);
+}
+body[data-theme="pop"] .theme-grid button{ background:rgba(255,255,255,.55); }
+
+/* トグルスイッチ */
+.switch-row{ display:flex; align-items:center; gap:10px; font-size:.9rem; font-weight:700; }
+.switch-row .desc{ font-weight:400; font-size:.78rem; color:var(--sub); display:block; }
+.switch{ position:relative; width:46px; height:26px; flex-shrink:0; }
+.switch input{ opacity:0; width:100%; height:100%; position:absolute; cursor:pointer; z-index:2; margin:0; }
+.switch .track{
+  position:absolute; inset:0; border-radius:99px; background:rgba(120,120,120,.4);
+  transition:background .15s;
+}
+.switch .track::after{
+  content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%;
+  background:#fff; transition:transform .15s; box-shadow:0 1px 3px rgba(0,0,0,.4);
+}
+.switch input:checked + .track{ background:var(--accent); }
+.switch input:checked + .track::after{ transform:translateX(20px); }
+
+/* サウンド */
+.sound-row{ display:flex; align-items:center; gap:10px; }
+input[type="range"]{ flex:1; accent-color:var(--accent); height:22px; }
+.vol-val{ font-size:.85rem; color:var(--sub); width:3.2em; text-align:right; font-variant-numeric:tabular-nums; }
+
+/* プリセット */
+.preset-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.preset-grid button{
+  border:1px solid var(--line); border-radius:11px; padding:9px 6px;
+  background:rgba(0,0,0,.15); color:var(--text); font-size:.8rem; font-weight:800;
+  transition:transform .1s;
+}
+.preset-grid button:hover{ transform:translateY(-2px); box-shadow:0 0 10px var(--accent-soft); }
+body[data-theme="pop"] .preset-grid button{ background:rgba(255,255,255,.55); }
+
+/* 履歴 */
+#historyList{ list-style:none; display:flex; flex-direction:column; gap:5px; max-height:200px; overflow-y:auto; }
+#historyList li{
+  display:flex; gap:8px; align-items:baseline; font-size:.86rem;
+  padding:6px 9px; border-radius:8px; background:rgba(0,0,0,.14);
+  border:1px solid transparent; cursor:pointer;
+}
+#historyList li:hover{ border-color:var(--line); }
+#historyList .h-time{ color:var(--sub); font-size:.72rem; flex-shrink:0; font-variant-numeric:tabular-nums; }
+#historyList .h-text{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hist-empty{ color:var(--sub); font-size:.82rem; }
+
+/* 使い方 */
+.howto{ font-size:.8rem; color:var(--sub); line-height:1.7; }
+.howto b{ color:var(--text); }
+.howto code{ background:rgba(0,0,0,.25); padding:1px 5px; border-radius:5px; font-size:.9em; }
+
+/* ---------- 結果ポップアップ ---------- */
+#resultOverlay{
+  position:fixed; inset:0; z-index:70; display:none;
+  align-items:center; justify-content:center; padding:20px;
+  background:rgba(0,0,0,.45);
+}
+#resultOverlay.show{ display:flex; }
+.result-card{
+  background:var(--panel); border:2px solid var(--accent);
+  border-radius:24px; padding:34px 40px; text-align:center;
+  max-width:min(92vw, 860px);
+  box-shadow:0 0 60px var(--accent-soft), 0 20px 50px rgba(0,0,0,.45);
+  backdrop-filter:blur(12px);
+  animation:popIn .5s cubic-bezier(.2,1.6,.4,1);
+}
+@keyframes popIn{
+  0%{ transform:scale(.4) rotate(-4deg); opacity:0; }
+  100%{ transform:scale(1) rotate(0); opacity:1; }
+}
+.result-eyebrow{
+  font-weight:900; letter-spacing:.3em; color:var(--sub); font-size:.9rem; margin-bottom:10px;
+}
+#resultText{
+  font-size:clamp(1.9rem, 7.5vw, 4.6rem); font-weight:900; line-height:1.25;
+  letter-spacing:.03em; overflow-wrap:anywhere;
+  background:linear-gradient(120deg, var(--accent), var(--accent2), var(--accent));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 14px var(--accent-soft));
+  animation:resultPulse 1.4s ease-in-out infinite;
+}
+@keyframes resultPulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.04); } }
+.result-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:24px; }
+
+/* ---------- トースト ---------- */
+#toast{
+  position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+  background:rgba(15,15,20,.92); color:#fff; font-weight:700; font-size:.9rem;
+  padding:10px 20px; border-radius:99px; z-index:90; opacity:0; pointer-events:none;
+  transition:opacity .25s, transform .25s;
+  border:1px solid rgba(255,255,255,.15);
+}
+#toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* ---------- 画面揺れ / グリッチ ---------- */
+@keyframes shakeX{
+  0%,100%{ transform:translate(0,0); }
+  15%{ transform:translate(-10px,6px); } 30%{ transform:translate(9px,-5px); }
+  45%{ transform:translate(-7px,-6px); } 60%{ transform:translate(6px,5px); }
+  75%{ transform:translate(-4px,2px); } 90%{ transform:translate(3px,-2px); }
+}
+#app.shake{ animation:shakeX .5s linear; }
+@keyframes glitchFx{
+  0%,100%{ filter:none; transform:none; }
+  20%{ filter:hue-rotate(90deg) saturate(3); transform:translateX(4px); }
+  40%{ filter:hue-rotate(-60deg); transform:translateX(-5px) skewX(2deg); }
+  60%{ filter:invert(.15) hue-rotate(180deg); transform:translateX(3px); }
+  80%{ filter:saturate(4); transform:translateX(-2px); }
+}
+#app.glitch{ animation:glitchFx .45s steps(5); }
+
+/* ---------- 配信モード ---------- */
+body.stream .panel, body.stream .header-btns, body.stream .wheel-hint{ display:none; }
+body.stream .app-header{ padding:8px 16px; }
+body.stream .app-title{ opacity:.55; font-size:1rem; }
+body.stream .layout{ grid-template-columns:1fr; max-width:none; }
+body.stream .wheel-wrap{ width:min(86vmin, 780px); }
+#streamExit{
+  position:fixed; right:14px; bottom:14px; z-index:80; display:none;
+  background:rgba(0,0,0,.35); color:#fff; border:1px solid rgba(255,255,255,.25);
+  border-radius:12px; padding:8px 14px; font-weight:800; font-size:.82rem;
+  backdrop-filter:blur(4px); opacity:.5; transition:opacity .2s;
+}
+#streamExit:hover{ opacity:1; }
+body.stream #streamExit{ display:block; }
+
+/* ---------- 背景透過モード（OBS用） ---------- */
+body.clear{ background:transparent !important; }
+body.clear #fxBg{ display:none; }
+body.clear .app-title{ text-shadow:0 2px 6px rgba(0,0,0,.6); }
+body.clear .panel{ background:rgba(10,10,16,.78); }
+body.clear #resultOverlay{ background:rgba(0,0,0,.25); }
+
+/* ---------- モーション低減設定を尊重 ---------- */
+@media (prefers-reduced-motion: reduce){
+  #app.shake, #app.glitch, #resultText{ animation:none; }
+  .result-card{ animation:none; }
+}
+</style>
+</head>
+<body data-theme="pop">
+
+<!-- 背景の常時エフェクト（テーマごとの粒子） -->
+<canvas id="fxBg"></canvas>
+
+<div id="app">
+  <!-- ヘッダー -->
+  <header class="app-header">
+    <h1 class="app-title">🎡 まわせ！配信ルーレット<small>for LIVE</small></h1>
+    <div class="header-btns">
+      <button class="btn ghost small" id="streamModeBtn" aria-pressed="false">🖥 配信モード</button>
+      <button class="btn ghost small" id="clearBgBtn" aria-pressed="false">🫥 背景透過</button>
+      <button class="btn ghost small" id="muteBtn" aria-pressed="false" aria-label="ミュート切り替え">🔊</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ===== ルーレット本体 ===== -->
+    <section class="wheel-area" aria-label="ルーレット">
+      <div class="wheel-wrap">
+        <div class="pointer" aria-hidden="true"></div>
+        <canvas id="wheel"></canvas>
+        <button id="spinBtn">START<span class="sub">スペースキーでもOK</span></button>
+      </div>
+      <p class="wheel-hint">項目は右のパネルから編集できます。結果は自動で履歴に残ります。</p>
+    </section>
+
+    <!-- ===== 設定パネル ===== -->
+    <aside class="panel" id="panel" aria-label="設定パネル">
+
+      <details open>
+        <summary>📦 プリセット</summary>
+        <div class="sec-body">
+          <div class="preset-grid" id="presetGrid"><!-- JSで生成 --></div>
+        </div>
+      </details>
+
+      <details open>
+        <summary>📝 ルーレット項目</summary>
+        <div class="sec-body">
+          <div class="item-add">
+            <input type="text" id="newItemInput" maxlength="40" placeholder="項目を入力してEnter" aria-label="新しい項目">
+            <button class="btn small" id="addItemBtn">追加</button>
+          </div>
+          <ul id="itemList"><!-- JSで生成 --></ul>
+          <div class="item-count"><span id="itemCount">0</span> / 30 項目</div>
+          <button class="btn ghost small" id="unexcludeAllBtn">除外をすべて解除</button>
+        </div>
+      </details>
+
+      <details open>
+        <summary>🎨 テーマ</summary>
+        <div class="sec-body">
+          <div class="theme-grid" id="themeGrid"><!-- JSで生成 --></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>🔊 サウンド</summary>
+        <div class="sec-body">
+          <div class="sound-row">
+            <input type="range" id="volSlider" min="0" max="100" value="70" aria-label="音量">
+            <span class="vol-val" id="volVal">70%</span>
+          </div>
+          <div class="sound-row">
+            <button class="btn ghost small" id="soundTestBtn">🎺 当選音をテスト</button>
+            <button class="btn ghost small" id="themeSoundTestBtn">✨ テーマ音をテスト</button>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>⚙ オプション</summary>
+        <div class="sec-body">
+          <label class="switch-row">
+            <span class="switch"><input type="checkbox" id="autoRemoveChk"><span class="track"></span></span>
+            <span>当たった項目を自動で削除<span class="desc">結果を閉じたときにリストから消えます</span></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch"><input type="checkbox" id="shakeChk" checked><span class="track"></span></span>
+            <span>当選時の画面揺れ演出</span>
+          </label>
+        </div>
+      </details>
+
+      <details>
+        <summary>🏆 当選履歴</summary>
+        <div class="sec-body">
+          <ol id="historyList"></ol>
+          <p class="hist-empty" id="histEmpty">まだ履歴はありません。タップするとコピーできます。</p>
+          <button class="btn ghost small" id="clearHistBtn">履歴をクリア</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>💡 使い方 / OBS設定</summary>
+        <div class="sec-body howto">
+          <p><b>基本：</b>項目を入れて中央のSTARTを押すだけ。長押し不要、スペースキーでも回せます。</p>
+          <p><b>OBSに載せる：</b>「ブラウザ」ソースにこのページのURLを設定（推奨 1920×1080）。
+          <b>背景透過</b>をONにすると配信画面に自然に馴染みます。</p>
+          <p><b>URLでモード指定：</b>URL末尾に <code>?stream=1</code>（配信モード）や <code>?stream=1&amp;clear=1</code>（配信モード＋透過）を付けると、その状態で起動します。</p>
+          <p><b>保存：</b>項目・テーマ・音量は自動保存され、次回開いたときに復元されます。</p>
+        </div>
+      </details>
+
+    </aside>
+  </div>
+</div>
+
+<!-- 配信モードから戻るボタン -->
+<button id="streamExit">⚙ 設定に戻る</button>
+
+<!-- 結果ポップアップ -->
+<div id="resultOverlay" role="dialog" aria-modal="true" aria-labelledby="resultText">
+  <div class="result-card">
+    <div class="result-eyebrow">🎯 結果発表 🎯</div>
+    <div id="resultText"></div>
+    <div class="result-actions">
+      <button class="btn" id="againBtn">🔁 もう一回！</button>
+      <button class="btn ghost" id="copyResultBtn">📋 結果をコピー</button>
+      <button class="btn ghost" id="closeResultBtn">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 前面エフェクト（紙吹雪など） / 雷フラッシュ / トースト -->
+<canvas id="fxFront"></canvas>
+<div id="flash"></div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   まわせ！配信ルーレット - スクリプト
+   構成：
+   1. 保存（localStorage安全ラッパー）
+   2. テーマ / プリセット定義
+   3. 状態管理
+   4. 効果音エンジン（Web Audio APIで全て生成）
+   5. ホイール描画と回転
+   6. エフェクト（背景粒子・紙吹雪・フラッシュ・揺れ）
+   7. UI（項目リスト・テーマ・履歴・結果ポップアップ）
+   8. 初期化
+   ============================================================ */
+
+/* ---------- 1. 保存：localStorage安全ラッパー ----------
+   埋め込み環境などlocalStorageが使えない場合は
+   メモリ保存に自動フォールバックします（その場合は再訪時に復元されません） */
+const Store = {
+  key: "spinlive.v1",
+  ok: (() => {
+    try { localStorage.setItem("__t", "1"); localStorage.removeItem("__t"); return true; }
+    catch (e) { return false; }
+  })(),
+  mem: null,
+  load() {
+    try {
+      const raw = this.ok ? localStorage.getItem(this.key) : this.mem;
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  },
+  save(obj) {
+    try {
+      const raw = JSON.stringify(obj);
+      if (this.ok) localStorage.setItem(this.key, raw); else this.mem = raw;
+    } catch (e) { /* 容量オーバー等は無視 */ }
+  }
+};
+
+/* ---------- 2. テーマ定義 ----------
+   wheel: ホイールの扇形カラー / particle: 背景粒子の種類 / fx: 当選演出 */
+const THEMES = {
+  fire:    { label: "炎",       emo: "🔥", particle: "ember",  fx: "fire",
+             wheel: ["#ff4e2b","#ff8c1a","#ffc94d","#e6392b","#ff6b3d","#ffab2e"] },
+  water:   { label: "水",       emo: "💧", particle: "bubble", fx: "water",
+             wheel: ["#1ec8ff","#3d7bff","#6fe3ff","#2a8fd0","#4dd0e1","#2a6bd8"] },
+  thunder: { label: "雷",       emo: "⚡", particle: "spark",  fx: "thunder",
+             wheel: ["#ffe94d","#8a5cff","#fff27a","#6f4bd8","#ffd21f","#b18cff"] },
+  space:   { label: "宇宙",     emo: "🌌", particle: "star",   fx: "space",
+             wheel: ["#7b5cff","#3ec9ff","#ff5cd0","#4a3aff","#00e0c6","#b45cff"] },
+  pop:     { label: "ポップ",   emo: "🍭", particle: "heart",  fx: "pop",
+             wheel: ["#ff8fb8","#ffd166","#8ee6a1","#8fd0ff","#e6a1ff","#ffb3a1"] },
+  wafu:    { label: "和風",     emo: "🌸", particle: "sakura", fx: "wafu",
+             wheel: ["#c73e3a","#d9a441","#576a3d","#edb8c0","#2e4a7d","#f3f0e7"] },
+  cyber:   { label: "サイバー", emo: "🤖", particle: "rain",   fx: "cyber",
+             wheel: ["#00ffd0","#ff2ea6","#00b3ff","#a4ff00","#7a2eff","#00ff85"] }
+};
+
+/* ---------- プリセット定義 ---------- */
+const PRESETS = [
+  { name: "😈 罰ゲーム", items: [
+    "モノマネをする","早口言葉を3回","変顔10秒キープ","一発ギャグ",
+    "裏声で自己紹介","好きな食べ物を全力で熱弁","即興で30秒ダンス","リスナーに全力で感謝を叫ぶ" ] },
+  { name: "🎭 セリフ読み", items: [
+    "「好きだ、ずっと前から」","ツンデレ風にあいさつ","執事風に「おかえりなさいませ」",
+    "ヒーロー風に名乗りを上げる","悪役令嬢風に高笑い","幼なじみ風に朝のあいさつ","中二病風に自己紹介" ] },
+  { name: "☕ 雑談テーマ", items: [
+    "最近ハマっていること","子どもの頃の思い出","好きな食べ物の話","最近見た夢の話",
+    "もし1億円あったら","明日世界が終わるなら何する？","推しの話","最近の失敗談" ] },
+  { name: "🎤 歌枠", items: [
+    "アニソン縛り","バラード縛り","とにかく明るい曲","懐メロ",
+    "リスナーのリクエスト曲","アカペラで1曲","高音チャレンジ","初見の曲に挑戦" ] },
+  { name: "🎮 ゲーム縛り", items: [
+    "ダッシュ禁止","アイテム使用禁止","回復禁止","コントローラー逆さ持ち",
+    "ノーダメージ挑戦","ゲーム音なしでプレイ","敬語で実況","10秒間目隠し" ] },
+  { name: "🙋 リスナー参加", items: [
+    "先着1名と対戦","コメントを全部読み上げる","リスナーにお題をもらう","アンケートを取る",
+    "リスナーの名前で川柳","質問コーナー開始","リスナーのおすすめを聞く" ] },
+  { name: "📅 今日の配信方針", items: [
+    "まったり雑談","ガチでゲーム攻略","歌ってみたタイム","作業配信",
+    "リスナー相談室","突発企画を考える","朗読タイム","運動しながら配信" ] },
+  { name: "🎁 ご褒美", items: [
+    "おやつ休憩5分","好きな曲を1曲","ストレッチタイム","推し語り3分",
+    "水分補給タイム","深呼吸してリラックス","自分を3回ほめる","過去の神コメを読み返す" ] }
+];
+
+/* ---------- 3. 状態管理 ---------- */
+const state = {
+  items: [],            // [{ text, excluded }]
+  theme: "pop",
+  volume: 0.7,          // 0〜1
+  muted: false,
+  autoRemove: false,
+  shakeOn: true,
+  history: []           // [{ text, time }]
+};
+
+function saveState() {
+  Store.save({
+    items: state.items, theme: state.theme,
+    volume: state.volume, muted: state.muted,
+    autoRemove: state.autoRemove, shakeOn: state.shakeOn,
+    history: state.history.slice(0, 50)
+  });
+}
+function loadState() {
+  const d = Store.load();
+  if (!d) return false;
+  if (Array.isArray(d.items) && d.items.length) {
+    state.items = d.items
+      .filter(i => i && typeof i.text === "string")
+      .slice(0, 30)
+      .map(i => ({ text: i.text.slice(0, 40), excluded: !!i.excluded }));
+  }
+  if (THEMES[d.theme]) state.theme = d.theme;
+  if (typeof d.volume === "number") state.volume = Math.min(1, Math.max(0, d.volume));
+  state.muted = !!d.muted;
+  state.autoRemove = !!d.autoRemove;
+  state.shakeOn = d.shakeOn !== false;
+  if (Array.isArray(d.history)) state.history = d.history.slice(0, 50);
+  return true;
+}
+function activeItems() { return state.items.filter(i => !i.excluded); }
+
+/* モーション低減設定 */
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- 4. 効果音エンジン（Web Audio API） ----------
+   外部音源ファイルは一切使わず、すべてオシレーター/ノイズで生成。
+   著作権フリーで配信にそのまま載せられます。 */
+const SFX = {
+  ctx: null, master: null, noiseBuf: null,
+
+  /* 初回のユーザー操作時に初期化（ブラウザの自動再生制限対策） */
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      /* 1秒ぶんのホワイトノイズを事前生成して使い回す */
+      this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const ch = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    this.applyVolume();
+  },
+  applyVolume() {
+    if (this.master) this.master.gain.value = state.muted ? 0 : state.volume * 0.9;
+  },
+
+  /* --- 部品：オシレーター1発 --- */
+  tone(type, f0, f1, t0, dur, vol, curve) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t0);
+    if (f1 !== null) o.frequency[curve || "exponentialRampToValueAtTime"](Math.max(1, f1), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  },
+  /* --- 部品：ノイズ1発（フィルター付き） --- */
+  noise(t0, dur, vol, filterType, f0, f1) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), fl = c.createBiquadFilter();
+    s.buffer = this.noiseBuf; s.loop = true;
+    fl.type = filterType; fl.Q.value = 1;
+    fl.frequency.setValueAtTime(f0, t0);
+    if (f1 !== undefined) fl.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(fl); fl.connect(g); g.connect(this.master);
+    s.start(t0); s.stop(t0 + dur + 0.05);
+  },
+
+  /* --- 回転開始音：シュイーンと上昇 --- */
+  spinStart() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone("sawtooth", 180, 980, t, 0.4, 0.22);
+    this.tone("sine", 360, 1400, t, 0.35, 0.12);
+  },
+  /* --- 回転中のカチカチ音 --- */
+  tick() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone("square", 1900 + Math.random() * 400, null, t, 0.035, 0.14);
+  },
+  /* --- 停止直前のドキドキ音（心臓の鼓動風） --- */
+  heartbeat() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone("sine", 82, 55, t, 0.14, 0.5);
+    this.tone("sine", 76, 50, t + 0.17, 0.13, 0.38);
+  },
+  /* --- 当選ファンファーレ --- */
+  win() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C E G C
+    notes.forEach((f, i) => {
+      this.tone("triangle", f, null, t + i * 0.09, 0.45, 0.26);
+      this.tone("sine", f * 2, null, t + i * 0.09, 0.3, 0.07);
+    });
+    this.tone("triangle", 1318.5, null, t + 0.42, 0.7, 0.2); // 最後のE6
+    this.noise(t + 0.4, 0.5, 0.05, "highpass", 6000);        // キラキラ
+  },
+  /* --- テーマ音：炎（ゴォッ＋パチパチ） --- */
+  fire() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.9, 0.4, "lowpass", 700, 120);          // ゴォッ
+    for (let i = 0; i < 7; i++) {                           // パチパチ
+      this.noise(t + 0.06 + Math.random() * 0.7, 0.05, 0.22, "bandpass", 500 + Math.random() * 1500);
+    }
+  },
+  /* --- テーマ音：水（バシャッ＋ポコポコ泡） --- */
+  water() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.5, 0.28, "highpass", 1400, 500);        // しぶき
+    for (let i = 0; i < 5; i++) {                            // 泡
+      const st = t + 0.08 + i * 0.11;
+      this.tone("sine", 900 - i * 90, 300, st, 0.13, 0.16);
+    }
+  },
+  /* --- テーマ音：雷（ピシャッ＋ゴロゴロ） --- */
+  thunder() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.1, 0.5, "highpass", 3000);              // ピシャッ
+    this.noise(t + 0.05, 1.3, 0.55, "lowpass", 2500, 90);   // ゴロゴロ
+    this.tone("sine", 55, 30, t + 0.05, 1.1, 0.4);          // 地響き
+  },
+  /* --- テーマ音：宇宙（うねる神秘サウンド） --- */
+  space() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    [220, 224].forEach(f => {                                // わずかにズラした2音でうねり
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 2, t + 1.3);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 1.6);
+    });
+    this.tone("sine", 1760, 880, t + 0.2, 1.0, 0.05);        // 高音シマー
+  },
+  /* --- テーマ音：かわいいポップ（ぴょこん♪） --- */
+  pop() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone("sine", 600, 1400, t, 0.16, 0.28, "linearRampToValueAtTime");
+    this.tone("sine", 800, 1800, t + 0.14, 0.18, 0.24, "linearRampToValueAtTime");
+    this.tone("square", 2200, null, t + 0.3, 0.05, 0.1);
+  },
+  /* --- テーマ音：和風（琴っぽいポロン） --- */
+  wafu() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [587.33, 659.25, 880].forEach((f, i) => {                // レ・ミ・ラ（民謡音階風）
+      this.tone("triangle", f, f * 0.99, t + i * 0.13, 0.6, 0.22);
+      this.noise(t + i * 0.13, 0.03, 0.1, "highpass", 4000); // 爪弾きノイズ
+    });
+  },
+  /* --- テーマ音：サイバー（電子ビープ＋グリッチ） --- */
+  cyber() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [880, 1174.7, 1568].forEach((f, i) => {
+      this.tone("square", f, null, t + i * 0.07, 0.07, 0.16);
+    });
+    this.noise(t + 0.24, 0.12, 0.18, "highpass", 2500);      // ザッ（グリッチ）
+    this.tone("sawtooth", 200, 60, t + 0.24, 0.2, 0.14);
+  },
+  /* 現在テーマのテーマ音を鳴らす */
+  playThemeSound() {
+    const fx = THEMES[state.theme].fx;
+    if (typeof this[fx] === "function") this[fx]();
+  }
+};
+
+/* ---------- 5. ホイール描画と回転 ---------- */
+const wheelCanvas = document.getElementById("wheel");
+const wctx = wheelCanvas.getContext("2d");
+let rot = 0;                 // 現在の回転角（ラジアン）
+let spinning = false;
+let ledPhase = 0;            // 縁のLEDライトの点滅位相
+const TAU = Math.PI * 2;
+
+/* Retina対応でキャンバスサイズを合わせる */
+function fitWheelCanvas() {
+  const rect = wheelCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const size = Math.round(rect.width * dpr);
+  if (wheelCanvas.width !== size) {
+    wheelCanvas.width = size;
+    wheelCanvas.height = size;
+  }
+}
+
+/* 扇形テキストが収まるように省略する */
+function fitText(ctx2, text, maxW) {
+  if (ctx2.measureText(text).width <= maxW) return text;
+  let s = text;
+  while (s.length > 1 && ctx2.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+  return s + "…";
+}
+
+/* ホイール全体を描画 */
+function drawWheel() {
+  fitWheelCanvas();
+  const W = wheelCanvas.width;
+  const cx = W / 2, cy = W / 2;
+  const R = W * 0.46;                       // 盤面半径
+  const items = activeItems();
+  const n = items.length;
+  const colors = THEMES[state.theme].wheel;
+
+  wctx.clearRect(0, 0, W, W);
+
+  /* --- 外周リング --- */
+  wctx.beginPath();
+  wctx.arc(cx, cy, R + W * 0.022, 0, TAU);
+  wctx.fillStyle = "rgba(10,10,16,.9)";
+  wctx.fill();
+
+  if (n === 0) {
+    /* 項目ゼロのときの案内 */
+    wctx.beginPath(); wctx.arc(cx, cy, R, 0, TAU);
+    wctx.fillStyle = "rgba(60,60,70,.6)"; wctx.fill();
+    wctx.fillStyle = "#fff";
+    wctx.font = `700 ${W * 0.04}px ${getComputedStyle(document.body).fontFamily}`;
+    wctx.textAlign = "center"; wctx.textBaseline = "middle";
+    wctx.fillText("項目を追加してください", cx, cy - W * 0.1);
+    return;
+  }
+
+  const seg = TAU / n;
+  const fontPx = Math.max(11, Math.min(W * 0.045, (R * seg) * 0.42)); // 項目数に応じて縮小
+
+  /* --- 扇形 --- */
+  for (let i = 0; i < n; i++) {
+    const a0 = rot + i * seg, a1 = a0 + seg;
+    wctx.beginPath();
+    wctx.moveTo(cx, cy);
+    wctx.arc(cx, cy, R, a0, a1);
+    wctx.closePath();
+    wctx.fillStyle = colors[i % colors.length];
+    /* 色数と項目数の兼ね合いで隣が同色になる場合は少し暗くして区別 */
+    if (n % colors.length !== 0 && i === n - 1 && colors[i % colors.length] === colors[0]) {
+      wctx.fillStyle = shade(colors[i % colors.length], -25);
+    }
+    wctx.fill();
+    wctx.strokeStyle = "rgba(0,0,0,.28)";
+    wctx.lineWidth = Math.max(1, W * 0.004);
+    wctx.stroke();
+
+    /* --- ラベル（半径方向に描く） --- */
+    const mid = a0 + seg / 2;
+    wctx.save();
+    wctx.translate(cx, cy);
+    wctx.rotate(mid);
+    wctx.textAlign = "right";
+    wctx.textBaseline = "middle";
+    wctx.font = `800 ${fontPx}px ${getComputedStyle(document.body).fontFamily}`;
+    const label = fitText(wctx, items[i].text, R * 0.62);
+    wctx.lineWidth = fontPx * 0.28;
+    wctx.strokeStyle = "rgba(0,0,0,.55)";
+    wctx.strokeText(label, R * 0.92, 0);
+    wctx.fillStyle = "#fff";
+    wctx.fillText(label, R * 0.92, 0);
+    wctx.restore();
+  }
+
+  /* --- 縁のLEDライト（回転中はチカチカ走る） --- */
+  const leds = 18;
+  for (let i = 0; i < leds; i++) {
+    const a = (i / leds) * TAU - Math.PI / 2;
+    const lx = cx + Math.cos(a) * (R + W * 0.011);
+    const ly = cy + Math.sin(a) * (R + W * 0.011);
+    const on = spinning
+      ? (Math.floor(ledPhase * 14) + i) % 3 === 0
+      : (Math.floor(ledPhase * 2) + i) % 2 === 0;
+    wctx.beginPath();
+    wctx.arc(lx, ly, W * 0.008, 0, TAU);
+    wctx.fillStyle = on ? "#fff" : "rgba(255,255,255,.22)";
+    if (on) { wctx.shadowColor = "#fff"; wctx.shadowBlur = W * 0.012; }
+    wctx.fill();
+    wctx.shadowBlur = 0;
+  }
+
+  /* --- 中心の土台（この上にHTMLのSTARTボタンが乗る） --- */
+  wctx.beginPath();
+  wctx.arc(cx, cy, W * 0.165, 0, TAU);
+  wctx.fillStyle = "rgba(10,10,16,.92)";
+  wctx.fill();
+}
+
+/* HEXカラーを明るく/暗くする補助 */
+function shade(hex, amt) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (num >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (num & 255) + amt));
+  return `rgb(${r},${g},${b})`;
+}
+
+/* ポインター（画面上部＝角度 -90°）が指している項目のインデックス */
+function pointedIndex() {
+  const n = activeItems().length;
+  if (n === 0) return -1;
+  const seg = TAU / n;
+  const p = ((-Math.PI / 2 - rot) % TAU + TAU) % TAU;
+  return Math.floor(p / seg) % n;
+}
+
+/* --- 回転本体 --- */
+let spinAnim = null;
+function spin() {
+  if (spinning) return;
+  const items = activeItems();
+  if (items.length < 2) { toast("項目を2つ以上入れてください"); return; }
+
+  SFX.init();
+  SFX.spinStart();
+  spinning = true;
+  document.getElementById("spinBtn").disabled = true;
+  document.getElementById("spinBtn").firstChild.textContent = "回転中";
+  document.getElementById("panel").style.pointerEvents = "none";
+  document.getElementById("panel").style.opacity = ".6";
+
+  const startRot = rot;
+  const turns = 6 + Math.random() * 3;                  // 6〜9周
+  const target = startRot + turns * TAU + Math.random() * TAU;
+  const dur = 5200 + Math.random() * 1600;              // 5.2〜6.8秒
+  const t0 = performance.now();
+  let lastIdx = pointedIndex();
+  let lastTickAt = 0;
+  let lastBeatAt = 0;
+
+  function frame(now) {
+    const t = Math.min(1, (now - t0) / dur);
+    const eased = 1 - Math.pow(1 - t, 4);               // 気持ちいい減速カーブ
+    rot = startRot + (target - startRot) * eased;
+
+    /* カチカチ音：ポインターが区切りを跨いだら鳴らす */
+    const idx = pointedIndex();
+    if (idx !== lastIdx && now - lastTickAt > 28) {
+      SFX.tick(); lastTickAt = now; lastIdx = idx;
+    }
+    /* 終盤のドキドキ音 */
+    if (t > 0.8 && now - lastBeatAt > 400) {
+      SFX.heartbeat(); lastBeatAt = now;
+    }
+
+    drawWheel();
+    if (t < 1) {
+      spinAnim = requestAnimationFrame(frame);
+    } else {
+      spinning = false;
+      rot = ((rot % TAU) + TAU) % TAU;
+      finishSpin(items[pointedIndex()]);
+    }
+  }
+  spinAnim = requestAnimationFrame(frame);
+}
+
+/* 当選確定後の処理 */
+let pendingRemove = null;   // 自動削除モードで消す予定の項目
+function finishSpin(winner) {
+  const btn = document.getElementById("spinBtn");
+  btn.disabled = false;
+  btn.firstChild.textContent = "START";
+  const panel = document.getElementById("panel");
+  panel.style.pointerEvents = ""; panel.style.opacity = "";
+
+  if (!winner) return;
+
+  /* 履歴に記録 */
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  state.history.unshift({ text: winner.text, time: `${hh}:${mm}` });
+  state.history = state.history.slice(0, 50);
+  renderHistory();
+  saveState();
+
+  /* 自動削除モードなら、結果を閉じたときに削除する */
+  pendingRemove = state.autoRemove ? winner : null;
+
+  /* 演出 & 音 */
+  SFX.win();
+  SFX.playThemeSound();
+  playWinFx();
+  showResult(winner.text);
+}
+
+/* ---------- 6. エフェクト ---------- */
+const bgCanvas = document.getElementById("fxBg");
+const bgCtx = bgCanvas.getContext("2d");
+const frCanvas = document.getElementById("fxFront");
+const frCtx = frCanvas.getContext("2d");
+let bgParts = [];    // 背景の常時粒子
+let frParts = [];    // 紙吹雪などの前面粒子
+let bolts = [];      // 雷のイナズマ線
+
+function fitFxCanvases() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  for (const cv of [bgCanvas, frCanvas]) {
+    cv.width = Math.round(innerWidth * dpr);
+    cv.height = Math.round(innerHeight * dpr);
+    cv.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+}
+
+/* --- 背景粒子をテーマに合わせて作り直す --- */
+function rebuildBgParticles() {
+  bgParts = [];
+  if (REDUCED) return;                     // モーション低減時は背景粒子なし
+  const type = THEMES[state.theme].particle;
+  const count = Math.min(60, Math.round(innerWidth * innerHeight / 26000));
+  for (let i = 0; i < count; i++) bgParts.push(makeBgPart(type, true));
+}
+function makeBgPart(type, anywhere) {
+  const W = innerWidth, H = innerHeight;
+  const y0 = anywhere ? Math.random() * H : (type === "sakura" || type === "rain" ? -20 : H + 20);
+  const p = { type, x: Math.random() * W, y: y0, r: 0, vx: 0, vy: 0, a: .5 + Math.random() * .5, ph: Math.random() * TAU };
+  switch (type) {
+    case "ember":  p.r = 1.5 + Math.random() * 2.5; p.vy = -(20 + Math.random() * 40); p.vx = (Math.random() - .5) * 14; break;
+    case "bubble": p.r = 2 + Math.random() * 5;     p.vy = -(15 + Math.random() * 30); break;
+    case "spark":  p.r = 1 + Math.random() * 2;     p.vy = 30 + Math.random() * 60; p.vx = (Math.random() - .5) * 30; break;
+    case "star":   p.r = .6 + Math.random() * 1.6;  p.vy = 0; break;
+    case "heart":  p.r = 5 + Math.random() * 7;     p.vy = -(10 + Math.random() * 18); break;
+    case "sakura": p.r = 3.5 + Math.random() * 4;   p.vy = 22 + Math.random() * 26; p.vx = 10 + Math.random() * 20; break;
+    case "rain":   p.r = 1.2 + Math.random() * 1.5; p.vy = 120 + Math.random() * 200; break;
+  }
+  return p;
+}
+/* 背景粒子の色 */
+const PART_COLORS = {
+  ember: "255,150,60", bubble: "150,220,255", spark: "255,235,90",
+  star: "220,220,255", heart: "255,130,175", sakura: "245,190,205", rain: "0,255,190"
+};
+
+function drawBgParticles(dt, time) {
+  bgCtx.clearRect(0, 0, innerWidth, innerHeight);
+  if (document.body.classList.contains("clear")) return;  // 透過モードでは描かない
+  const type = THEMES[state.theme].particle;
+  const col = PART_COLORS[type];
+
+  for (let i = 0; i < bgParts.length; i++) {
+    const p = bgParts[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.ph += dt * 2;
+    if (type === "sakura") p.x += Math.sin(p.ph) * 20 * dt;
+    if (type === "ember" || type === "bubble") p.x += Math.sin(p.ph) * 10 * dt;
+
+    /* 画面外に出たら反対側から再登場 */
+    if (p.y < -30 || p.y > innerHeight + 30 || p.x < -40 || p.x > innerWidth + 40) {
+      bgParts[i] = makeBgPart(type, false);
+      continue;
+    }
+    const tw = type === "star" ? (.35 + .65 * Math.abs(Math.sin(p.ph + time))) : 1;
+    bgCtx.globalAlpha = p.a * .6 * tw;
+
+    if (type === "heart") { drawHeart(bgCtx, p.x, p.y, p.r, `rgb(${col})`); }
+    else if (type === "sakura") { drawPetal(bgCtx, p.x, p.y, p.r, p.ph, `rgb(${col})`); }
+    else if (type === "rain") {
+      bgCtx.strokeStyle = `rgba(${col},1)`; bgCtx.lineWidth = p.r;
+      bgCtx.beginPath(); bgCtx.moveTo(p.x, p.y - 14); bgCtx.lineTo(p.x, p.y); bgCtx.stroke();
+    } else {
+      bgCtx.fillStyle = `rgb(${col})`;
+      bgCtx.beginPath(); bgCtx.arc(p.x, p.y, p.r, 0, TAU); bgCtx.fill();
+    }
+  }
+  bgCtx.globalAlpha = 1;
+}
+
+/* ハート型 / 花びら型を描く補助 */
+function drawHeart(c, x, y, s, color) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(x, y + s * .35);
+  c.bezierCurveTo(x + s, y - s * .55, x + s * .5, y - s * 1.1, x, y - s * .35);
+  c.bezierCurveTo(x - s * .5, y - s * 1.1, x - s, y - s * .55, x, y + s * .35);
+  c.fill();
+}
+function drawPetal(c, x, y, s, ang, color) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  c.fillStyle = color;
+  c.beginPath(); c.ellipse(0, 0, s, s * .55, 0, 0, TAU); c.fill();
+  c.restore();
+}
+function drawStar(c, x, y, s, ang, color) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  c.fillStyle = color; c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? s : s * .45;
+    const a = (i / 10) * TAU - Math.PI / 2;
+    c[i === 0 ? "moveTo" : "lineTo"](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  c.closePath(); c.fill(); c.restore();
+}
+
+/* --- 当選演出（紙吹雪・テーマ演出・フラッシュ・揺れ） --- */
+function playWinFx() {
+  const theme = THEMES[state.theme];
+  const colors = theme.wheel;
+  const cx = innerWidth / 2, cy = innerHeight * 0.42;
+  const count = REDUCED ? 30 : 130;
+
+  /* テーマごとの紙吹雪の形 */
+  const shapeMap = {
+    fire: ["ember", "rect"], water: ["drop", "circle"], thunder: ["star", "rect"],
+    space: ["star", "circle"], pop: ["heart", "star", "rect"],
+    wafu: ["petal", "rect"], cyber: ["rect", "rect", "circle"]
+  };
+  const shapes = shapeMap[state.theme] || ["rect"];
+
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * TAU;
+    const spd = 250 + Math.random() * 520;
+    frParts.push({
+      shape: shapes[i % shapes.length],
+      x: cx, y: cy,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 220,
+      r: 4 + Math.random() * 7,
+      rot: Math.random() * TAU,
+      vr: (Math.random() - .5) * 12,
+      life: 1.6 + Math.random() * 1.4,
+      color: colors[i % colors.length]
+    });
+  }
+
+  /* 雷テーマ：白フラッシュ＋イナズマ */
+  if (state.theme === "thunder" && !REDUCED) {
+    flashScreen(.85);
+    for (let b = 0; b < 3; b++) bolts.push(makeBolt());
+  }
+  /* サイバーテーマ：グリッチ */
+  if (state.theme === "cyber" && !REDUCED) {
+    const app = document.getElementById("app");
+    app.classList.remove("glitch"); void app.offsetWidth; app.classList.add("glitch");
+  }
+  /* 画面揺れ */
+  if (state.shakeOn && !REDUCED) {
+    const app = document.getElementById("app");
+    app.classList.remove("shake"); void app.offsetWidth; app.classList.add("shake");
+  }
+}
+function flashScreen(op) {
+  const f = document.getElementById("flash");
+  f.style.transition = "none"; f.style.opacity = op;
+  requestAnimationFrame(() => { f.style.transition = "opacity .6s ease-out"; f.style.opacity = 0; });
+}
+function makeBolt() {
+  /* 上から下へジグザグの折れ線を作る */
+  const pts = [];
+  let x = innerWidth * (0.2 + Math.random() * 0.6), y = -10;
+  while (y < innerHeight * (0.5 + Math.random() * 0.4)) {
+    pts.push([x, y]);
+    x += (Math.random() - .5) * 90;
+    y += 30 + Math.random() * 50;
+  }
+  return { pts, life: .5 };
+}
+
+/* --- 前面粒子の更新と描画（毎フレーム） --- */
+function drawFrontFx(dt) {
+  frCtx.clearRect(0, 0, innerWidth, innerHeight);
+  /* 紙吹雪 */
+  for (let i = frParts.length - 1; i >= 0; i--) {
+    const p = frParts[i];
+    p.life -= dt;
+    if (p.life <= 0 || p.y > innerHeight + 40) { frParts.splice(i, 1); continue; }
+    p.vy += 700 * dt;                        // 重力
+    p.vx *= (1 - 1.1 * dt);                  // 空気抵抗
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    frCtx.globalAlpha = Math.min(1, p.life);
+
+    switch (p.shape) {
+      case "heart": drawHeart(frCtx, p.x, p.y, p.r, p.color); break;
+      case "petal": drawPetal(frCtx, p.x, p.y, p.r, p.rot, p.color); break;
+      case "star":  drawStar(frCtx, p.x, p.y, p.r, p.rot, p.color); break;
+      case "drop":
+        frCtx.fillStyle = p.color;
+        frCtx.beginPath(); frCtx.ellipse(p.x, p.y, p.r * .55, p.r, p.rot, 0, TAU); frCtx.fill();
+        break;
+      case "ember":
+        frCtx.fillStyle = p.color;
+        frCtx.shadowColor = p.color; frCtx.shadowBlur = 8;
+        frCtx.beginPath(); frCtx.arc(p.x, p.y, p.r * .6, 0, TAU); frCtx.fill();
+        frCtx.shadowBlur = 0;
+        break;
+      case "circle":
+        frCtx.fillStyle = p.color;
+        frCtx.beginPath(); frCtx.arc(p.x, p.y, p.r * .5, 0, TAU); frCtx.fill();
+        break;
+      default: /* rect：定番の紙吹雪 */
+        frCtx.save();
+        frCtx.translate(p.x, p.y); frCtx.rotate(p.rot);
+        frCtx.fillStyle = p.color;
+        frCtx.fillRect(-p.r / 2, -p.r / 3, p.r, p.r * .66);
+        frCtx.restore();
+    }
+  }
+  frCtx.globalAlpha = 1;
+
+  /* イナズマ */
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i];
+    b.life -= dt;
+    if (b.life <= 0) { bolts.splice(i, 1); continue; }
+    frCtx.globalAlpha = Math.min(1, b.life * 2.5);
+    frCtx.strokeStyle = "#fffbe0";
+    frCtx.lineWidth = 3.5;
+    frCtx.shadowColor = "#ffe94d"; frCtx.shadowBlur = 18;
+    frCtx.beginPath();
+    b.pts.forEach((pt, j) => frCtx[j === 0 ? "moveTo" : "lineTo"](pt[0], pt[1]));
+    frCtx.stroke();
+    frCtx.shadowBlur = 0;
+  }
+  frCtx.globalAlpha = 1;
+}
+
+/* --- メインループ（背景・前面・LED点滅をまとめて更新） --- */
+let lastTime = performance.now();
+function mainLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  ledPhase += dt;
+  drawBgParticles(dt, now / 1000);
+  drawFrontFx(dt);
+  if (!spinning) drawWheel();   // 回転中はspin側で描画している
+  requestAnimationFrame(mainLoop);
+}
+
+/* ---------- 7. UI ---------- */
+const $ = (id) => document.getElementById(id);
+
+/* --- トースト通知 --- */
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* --- クリップボードコピー（フォールバック付き） --- */
+function copyText(text, okMsg) {
+  const done = () => toast(okMsg || "コピーしました");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { toast("コピーできませんでした"); }
+  document.body.removeChild(ta);
+}
+
+/* --- 項目リストの描画 --- */
+function renderItems() {
+  const ul = $("itemList");
+  ul.innerHTML = "";
+  state.items.forEach((item, i) => {
+    const li = document.createElement("li");
+    if (item.excluded) li.classList.add("excluded");
+
+    const input = document.createElement("input");
+    input.type = "text"; input.value = item.text; input.maxLength = 40;
+    input.setAttribute("aria-label", `項目${i + 1}`);
+    input.addEventListener("change", () => {
+      const v = input.value.trim();
+      if (!v) { input.value = item.text; return; }
+      item.text = v; saveState(); drawWheel();
+    });
+
+    const exBtn = document.createElement("button");
+    exBtn.className = "icon-btn";
+    exBtn.textContent = item.excluded ? "復帰" : "除外";
+    exBtn.title = "一時的にルーレットから外す";
+    exBtn.addEventListener("click", () => {
+      item.excluded = !item.excluded;
+      saveState(); renderItems(); drawWheel();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "icon-btn danger";
+    delBtn.textContent = "✕";
+    delBtn.setAttribute("aria-label", "削除");
+    delBtn.addEventListener("click", () => {
+      state.items.splice(i, 1);
+      saveState(); renderItems(); drawWheel();
+    });
+
+    li.append(input, exBtn, delBtn);
+    ul.appendChild(li);
+  });
+  $("itemCount").textContent = state.items.length;
+  $("addItemBtn").disabled = state.items.length >= 30;
+}
+
+/* --- 項目追加 --- */
+function addItem() {
+  const input = $("newItemInput");
+  const v = input.value.trim();
+  if (!v) return;
+  if (state.items.length >= 30) { toast("項目は最大30個までです"); return; }
+  state.items.push({ text: v.slice(0, 40), excluded: false });
+  input.value = "";
+  saveState(); renderItems(); drawWheel();
+}
+$("addItemBtn").addEventListener("click", addItem);
+$("newItemInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); addItem(); }
+});
+$("unexcludeAllBtn").addEventListener("click", () => {
+  state.items.forEach(i => i.excluded = false);
+  saveState(); renderItems(); drawWheel();
+  toast("除外をすべて解除しました");
+});
+
+/* --- プリセットボタンの生成 --- */
+function buildPresets() {
+  const grid = $("presetGrid");
+  PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = p.name;
+    b.addEventListener("click", () => {
+      state.items = p.items.map(t => ({ text: t, excluded: false }));
+      saveState(); renderItems(); drawWheel();
+      toast(`プリセット「${p.name}」を読み込みました`);
+    });
+    grid.appendChild(b);
+  });
+}
+
+/* --- テーマボタンの生成と適用 --- */
+function buildThemes() {
+  const grid = $("themeGrid");
+  Object.keys(THEMES).forEach(key => {
+    const t = THEMES[key];
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.theme = key;
+    b.innerHTML = `<span class="emo">${t.emo}</span>${t.label}`;
+    b.addEventListener("click", () => {
+      applyTheme(key);
+      SFX.init();
+      SFX.playThemeSound();     // テーマ切り替え時にそのテーマの音を鳴らして確認できる
+      saveState();
+    });
+    grid.appendChild(b);
+  });
+}
+function applyTheme(key) {
+  state.theme = key;
+  document.body.dataset.theme = key;
+  document.querySelectorAll(".theme-grid button").forEach(b => {
+    b.classList.toggle("active", b.dataset.theme === key);
+  });
+  rebuildBgParticles();
+  drawWheel();
+}
+
+/* --- サウンドUI --- */
+$("volSlider").addEventListener("input", () => {
+  state.volume = $("volSlider").value / 100;
+  $("volVal").textContent = `${$("volSlider").value}%`;
+  SFX.init(); SFX.applyVolume(); saveState();
+});
+function updateMuteBtn() {
+  $("muteBtn").textContent = state.muted ? "🔇" : "🔊";
+  $("muteBtn").setAttribute("aria-pressed", String(state.muted));
+}
+$("muteBtn").addEventListener("click", () => {
+  state.muted = !state.muted;
+  SFX.init(); SFX.applyVolume(); updateMuteBtn(); saveState();
+  toast(state.muted ? "ミュートしました" : "ミュート解除");
+});
+$("soundTestBtn").addEventListener("click", () => { SFX.init(); SFX.win(); });
+$("themeSoundTestBtn").addEventListener("click", () => { SFX.init(); SFX.playThemeSound(); });
+
+/* --- オプション --- */
+$("autoRemoveChk").addEventListener("change", () => {
+  state.autoRemove = $("autoRemoveChk").checked; saveState();
+});
+$("shakeChk").addEventListener("change", () => {
+  state.shakeOn = $("shakeChk").checked; saveState();
+});
+
+/* --- 履歴 --- */
+function renderHistory() {
+  const ol = $("historyList");
+  ol.innerHTML = "";
+  $("histEmpty").style.display = state.history.length ? "none" : "";
+  state.history.forEach(h => {
+    const li = document.createElement("li");
+    const time = document.createElement("span");
+    time.className = "h-time"; time.textContent = h.time;
+    const text = document.createElement("span");
+    text.className = "h-text"; text.textContent = h.text;
+    li.append(time, text);
+    li.title = "タップでコピー";
+    li.addEventListener("click", () => copyText(h.text, "履歴からコピーしました"));
+    ol.appendChild(li);
+  });
+}
+$("clearHistBtn").addEventListener("click", () => {
+  state.history = []; renderHistory(); saveState();
+  toast("履歴をクリアしました");
+});
+
+/* --- 結果ポップアップ --- */
+function showResult(text) {
+  $("resultText").textContent = text;
+  $("resultOverlay").classList.add("show");
+}
+function closeResult() {
+  $("resultOverlay").classList.remove("show");
+  /* 自動削除モード：ここで当選項目を消す */
+  if (pendingRemove) {
+    const idx = state.items.indexOf(pendingRemove);
+    if (idx >= 0) {
+      state.items.splice(idx, 1);
+      toast(`「${pendingRemove.text}」を削除しました`);
+      saveState(); renderItems(); drawWheel();
+    }
+    pendingRemove = null;
+  }
+}
+$("closeResultBtn").addEventListener("click", closeResult);
+$("againBtn").addEventListener("click", () => {
+  closeResult();
+  setTimeout(spin, 120);      // 演出の切り替わりを一拍置く
+});
+$("copyResultBtn").addEventListener("click", () => {
+  copyText($("resultText").textContent, "結果をコピーしました");
+});
+$("resultOverlay").addEventListener("click", (e) => {
+  if (e.target === $("resultOverlay")) closeResult();
+});
+
+/* --- 配信モード / 背景透過モード --- */
+function setStreamMode(on) {
+  document.body.classList.toggle("stream", on);
+  $("streamModeBtn").setAttribute("aria-pressed", String(on));
+  fitFxCanvases(); drawWheel();
+}
+function setClearBg(on) {
+  document.body.classList.toggle("clear", on);
+  $("clearBgBtn").setAttribute("aria-pressed", String(on));
+}
+$("streamModeBtn").addEventListener("click", () => setStreamMode(true));
+$("streamExit").addEventListener("click", () => setStreamMode(false));
+$("clearBgBtn").addEventListener("click", () => {
+  setClearBg(!document.body.classList.contains("clear"));
+});
+
+/* --- スタート操作 --- */
+$("spinBtn").addEventListener("click", spin);
+document.addEventListener("keydown", (e) => {
+  /* 入力欄にフォーカスがあるときは無視 */
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (e.code === "Space") { e.preventDefault(); spin(); }
+  if (e.key === "Escape" && $("resultOverlay").classList.contains("show")) closeResult();
+});
+
+/* --- リサイズ対応 --- */
+window.addEventListener("resize", () => {
+  fitFxCanvases(); rebuildBgParticles(); drawWheel();
+});
+
+/* ---------- 8. 初期化 ---------- */
+function init() {
+  const restored = loadState();
+  if (!restored || state.items.length === 0) {
+    /* 初回はいちばん盛り上がる罰ゲームプリセットを入れておく */
+    state.items = PRESETS[0].items.map(t => ({ text: t, excluded: false }));
+  }
+
+  /* URLパラメータでモード指定（OBS用）：?stream=1&clear=1 */
+  const q = new URLSearchParams(location.search);
+  if (q.get("stream") === "1") setStreamMode(true);
+  if (q.get("clear") === "1") setClearBg(true);
+
+  buildPresets();
+  buildThemes();
+  applyTheme(state.theme);
+
+  $("volSlider").value = Math.round(state.volume * 100);
+  $("volVal").textContent = `${Math.round(state.volume * 100)}%`;
+  $("autoRemoveChk").checked = state.autoRemove;
+  $("shakeChk").checked = state.shakeOn;
+  updateMuteBtn();
+
+  renderItems();
+  renderHistory();
+  fitFxCanvases();
+  rebuildBgParticles();
+  drawWheel();
+  requestAnimationFrame(mainLoop);
+
+  if (!Store.ok) {
+    console.info("localStorageが使えない環境のため、設定はこのタブ内でのみ保持されます。");
+  }
+}
+init();
+</script>
+</body>
+</html>
